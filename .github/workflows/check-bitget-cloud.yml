@@ -1,0 +1,32 @@
+name: Verify Bitget cloud market inputs
+on:
+  push:
+    branches: [mind-shot-ml6522-paper]
+    paths: ['.github/workflows/check-bitget-cloud.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python - <<'PY'
+          from mind_shot_15m import api
+          import time
+          now=int(time.time())
+          for s in ("BTCUSDT","ETHUSDT"):
+              for endpoint,params in [
+                  ("candles",dict(category="USDT-FUTURES",symbol=s,interval="15m",limit=1000)),
+                  ("open-interest-history",dict(symbol=s,period="5m")),
+                  ("futures-long-short",dict(symbol=s,period="5m")),
+                  ("futures-active-buy-sell",dict(symbol=s,period="5m")),
+                  ("history-fund-rate",dict(category="USDT-FUTURES",symbol=s,limit=10))]:
+                  d=api(endpoint,**params)
+                  if isinstance(d,dict):
+                      print(s,endpoint,"keys",list(d))
+                      d=next((v for v in d.values() if isinstance(v,list)),[])
+                  print(s,endpoint,"count",len(d),"examples",d[:2],d[-1:], "now",now,flush=True)
+          PY
