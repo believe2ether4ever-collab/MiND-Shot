@@ -1,0 +1,21 @@
+name: Verify full Bitget ML cloud adapter
+on:
+  push:
+    branches: [mind-shot-ml6522-paper]
+    paths: ['mind_shot_ml6522_bitget_cloud.py','.github/workflows/check-ml6522-cloud.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m py_compile mind_shot_ml6522_bitget_cloud.py
+          python -u mind_shot_ml6522_bitget_cloud.py --check
