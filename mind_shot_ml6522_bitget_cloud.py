@@ -27,9 +27,6 @@ def klines(s,interval,limit,now):
     step={"15m":900,"1m":60}[interval]
     params=dict(category="USDT-FUTURES",symbol=s,interval=interval)
     raw=api("candles",**params,limit=1000)
-    if interval=="15m":
-        first=min(int(r[0]) for r in raw)
-        raw+=api("history-candles",**params,limit=200,endTime=first-1)
     rows=sorted({int(r[0])//1000:(int(r[0])//1000,*map(float,r[1:6])) for r in raw}.values())
     rows=[r for r in rows if r[0]+step<=now]
     if not rows or not contiguous(rows,step) or not all(all(math.isfinite(x) for x in r) and min(r[1:5])>0 and r[5]>=0 for r in rows):
@@ -74,7 +71,7 @@ def poll(model,cal):
         if any(t["symbol"]==s and t["reason"]=="SL" and now-t["closed"]<3600 for t in st["trades"]):continue
         try:
             rows=klines(s,"15m",1500,now)
-            if len(rows)<1000 or now-(rows[-1][0]+STEP)>720:continue
+            if len(rows)<900 or now-(rows[-1][0]+STEP)>720:continue
             ts=rows[-1][0]
             if st["seen"].get(s)==ts:continue
             f=features(rows)[-1];h1=higher(rows,3600)[-1];h4=higher(rows,14400)[-1]
@@ -119,7 +116,7 @@ def main():
         now=int(time.time())
         for s in ASSETS:
             rows=klines(s,"15m",1000,now)
-            if len(rows)<1000:raise RuntimeError("Insufficient warmup")
+            if len(rows)<900:raise RuntimeError("Insufficient warmup")
             f=features(rows)[-1];h1=higher(rows,3600)[-1];h4=higher(rows,14400)[-1]
             ctx=live_context(s,rows[-1][0]+STEP-600)
             x=vector(f,h1,h4,ctx,1,s)
