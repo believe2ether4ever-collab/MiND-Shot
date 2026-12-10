@@ -1,0 +1,5 @@
+numpy==2.2.6
+scikit-learn==1.6.1
+lightgbm==4.5.0
+optuna==4.2.1
+ccxt==4.4.77
