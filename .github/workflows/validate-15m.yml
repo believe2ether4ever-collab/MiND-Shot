@@ -7,6 +7,13 @@ on:
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'validate_15m.py'
+      - 'mind_shot_15m.py'
+      - 'tests/test_15m.py'
+      - '.github/workflows/validate-15m.yml'
   workflow_dispatch:
 permissions:
   contents: read
