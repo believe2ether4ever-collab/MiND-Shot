@@ -1,0 +1,75 @@
+name: MiND-Shot ML6522 Bitget Cloud Paper
+on:
+  schedule:
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ml6522-cloud-paper.yml']
+permissions:
+  contents: write
+concurrency:
+  group: ml6522-bitget-cloud-paper
+  cancel-in-progress: false
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout isolated paper code and state
+        uses: actions/checkout@v4
+        with:
+          ref: mind-shot-ml6522-paper
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Initialize and verify model and market features
+        run: |
+          set -e
+          python -m py_compile mind_shot_ml6522_bitget_cloud.py
+          if [ ! -f state/ml6522_frozen.json ]; then
+            python -u mind_shot_ml6522_bitget_cloud.py --check
+            python - <<'PY'
+          from mind_shot_ml6522_bitget_cloud import emit
+          emit("Cloud-Paper-Bot eingerichtet. BTC/ETH 15M, Bitget-Daten, virtuelle Trades. Kein PC erforderlich. Binance-Referenz 65,22%; Bitget-Trefferquote noch unbekannt.")
+          PY
+          fi
+      - name: Poll experimental paper bot (no orders)
+        run: python -u mind_shot_ml6522_bitget_cloud.py
+      - name: Persist isolated paper state before delivery
+        id: persist
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in state/ml6522_frozen.json state/ml6522_bitget_cloud.json state/ml6522_bitget_outbox.json; do
+            if [ -f "$f" ]; then git add -f "$f"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "state: ML6522 Bitget paper poll"
+            git push origin HEAD:mind-shot-ml6522-paper
+          fi
+      - name: Deliver pending paper notifications through existing Telegram setup
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          set -e
+          if [ -z "$WEBHOOK_URL" ] && { [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; }; then
+            echo "Missing Telegram delivery configuration"
+            exit 1
+          fi
+          python -u mind_shot_ml6522_bitget_cloud.py --deliver
+      - name: Persist acknowledged notifications
+        if: always() && steps.persist.outcome == 'success'
+        run: |
+          set -e
+          if [ -f state/ml6522_bitget_outbox.json ]; then
+            git add -f state/ml6522_bitget_outbox.json
+            if ! git diff --cached --quiet; then
+              git commit -m "state: ML6522 delivered notifications"
+              git push origin HEAD:mind-shot-ml6522-paper
+            fi
+          fi
