@@ -1,0 +1,40 @@
+name: Validate 15M strategy (no alerts)
+on:
+  push:
+    branches: [mind-shot-15m-pro]
+    paths:
+      - 'validate_15m.py'
+      - 'mind_shot_15m.py'
+      - 'tests/test_15m.py'
+      - '.github/workflows/validate-15m.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Unit tests
+        run: |
+          python -m py_compile mind_shot_15m.py validate_15m.py
+          python -m unittest discover -s tests -p test_15m.py
+      - name: 30-day backtest and market API smoke test
+        run: |
+          set -o pipefail
+          python -u validate_15m.py | tee validation-15m.txt
+      - name: Publish report
+        if: always()
+        run: |
+          if [ -f validation-15m.txt ]; then
+            echo '### 15m baseline results' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+            cat validation-15m.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          fi
