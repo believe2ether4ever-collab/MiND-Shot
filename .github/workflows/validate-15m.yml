@@ -5,6 +5,7 @@ on:
     paths:
       - 'validate_15m.py'
       - 'optimize_15m.py'
+      - 'optimize_futures_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'validate_15m.py'
       - 'optimize_15m.py'
+      - 'optimize_futures_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -32,17 +34,17 @@ jobs:
           python-version: '3.11'
       - name: Unit tests
         run: |
-          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py
+          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py optimize_futures_15m.py
           python -m unittest discover -s tests -p test_15m.py
-      - name: 90-day strategy sweep and independent holdout
+      - name: Futures positioning research and independent holdout
         run: |
           set -o pipefail
-          python -u optimize_15m.py | tee validation-15m.txt
+          python -u optimize_futures_15m.py | tee validation-15m.txt
       - name: Publish report
         if: always()
         run: |
           if [ -f validation-15m.txt ]; then
-            echo '### 15m optimization results' >> "$GITHUB_STEP_SUMMARY"
+            echo '### 15m futures optimization results' >> "$GITHUB_STEP_SUMMARY"
             echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
             cat validation-15m.txt >> "$GITHUB_STEP_SUMMARY"
             echo '~~~' >> "$GITHUB_STEP_SUMMARY"
