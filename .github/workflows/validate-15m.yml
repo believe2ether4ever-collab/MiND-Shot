@@ -4,6 +4,7 @@ on:
     branches: [mind-shot-15m-pro]
     paths:
       - 'validate_15m.py'
+      - 'optimize_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'validate_15m.py'
+      - 'optimize_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -20,7 +22,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,17 +32,17 @@ jobs:
           python-version: '3.11'
       - name: Unit tests
         run: |
-          python -m py_compile mind_shot_15m.py validate_15m.py
+          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py
           python -m unittest discover -s tests -p test_15m.py
-      - name: 30-day backtest and market API smoke test
+      - name: 90-day strategy sweep and independent holdout
         run: |
           set -o pipefail
-          python -u validate_15m.py | tee validation-15m.txt
+          python -u optimize_15m.py | tee validation-15m.txt
       - name: Publish report
         if: always()
         run: |
           if [ -f validation-15m.txt ]; then
-            echo '### 15m baseline results' >> "$GITHUB_STEP_SUMMARY"
+            echo '### 15m optimization results' >> "$GITHUB_STEP_SUMMARY"
             echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
             cat validation-15m.txt >> "$GITHUB_STEP_SUMMARY"
             echo '~~~' >> "$GITHUB_STEP_SUMMARY"
