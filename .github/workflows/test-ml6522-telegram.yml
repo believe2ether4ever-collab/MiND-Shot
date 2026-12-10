@@ -1,0 +1,46 @@
+name: ML6522 Telegram and market connectivity
+on:
+  push:
+    branches: [mind-shot-ml6522-paper]
+    paths: ['.github/workflows/test-ml6522-telegram.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Send explicit paper delivery test
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          from mind_shot_15m import notify
+          if not (os.getenv("WEBHOOK_URL") or (os.getenv("TG_TOKEN") and os.getenv("TG_CHAT_ID"))):
+              raise SystemExit("No existing notification credentials")
+          ok=notify("MiND-Shot ML 65.22 | 15M PAPER\nTelegram-Verbindungstest. Kein Handelssignal, keine echte Order.","test",strategy="ml6522_paper")
+          if not ok: raise SystemExit("Telegram or webhook delivery failed")
+          print("DELIVERY_ACCEPTED")
+          PY
+      - name: Check Binance public live data from runner
+        if: always()
+        run: |
+          python - <<'PY'
+          import time
+          from mind_shot_ml6522_paper import klines,live_context
+          for s in ("BTCUSDT","ETHUSDT"):
+              now=int(time.time())
+              r=klines(s,"15m",1500,now)
+              c=live_context(s,r[-1][0]+900-600)
+              print("LIVE_DATA_OK",s,len(r),flush=True)
+          PY
