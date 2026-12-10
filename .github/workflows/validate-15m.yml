@@ -10,6 +10,7 @@ on:
       - 'optimize_ml_15m.py'
       - 'optimize_nonlinear_15m.py'
       - 'optimize_zones_15m.py'
+      - 'optimize_regime_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -23,6 +24,7 @@ on:
       - 'optimize_ml_15m.py'
       - 'optimize_nonlinear_15m.py'
       - 'optimize_zones_15m.py'
+      - 'optimize_regime_15m.py'
       - 'mind_shot_15m.py'
       - 'tests/test_15m.py'
       - '.github/workflows/validate-15m.yml'
@@ -47,17 +49,17 @@ jobs:
         run: python -m pip install 'numpy==2.2.6' 'scikit-learn==1.6.1'
       - name: Unit tests
         run: |
-          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py optimize_futures_15m.py optimize_mtf_15m.py optimize_ml_15m.py optimize_nonlinear_15m.py optimize_zones_15m.py
+          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py optimize_futures_15m.py optimize_mtf_15m.py optimize_ml_15m.py optimize_nonlinear_15m.py optimize_zones_15m.py optimize_regime_15m.py
           python -m unittest discover -s tests -p test_15m.py
-      - name: Entry zones and two-target ML research
+      - name: Direction-specific ML and extended history research
         run: |
           set -o pipefail
-          OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python -u optimize_zones_15m.py | tee validation-15m.txt
+          OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python -u optimize_regime_15m.py | tee validation-15m.txt
       - name: Publish report
         if: always()
         run: |
           if [ -f validation-15m.txt ]; then
-            echo '### 15m entry-zone optimization results' >> "$GITHUB_STEP_SUMMARY"
+            echo '### 15m extended history and regime results' >> "$GITHUB_STEP_SUMMARY"
             echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
             cat validation-15m.txt >> "$GITHUB_STEP_SUMMARY"
             echo '~~~' >> "$GITHUB_STEP_SUMMARY"
