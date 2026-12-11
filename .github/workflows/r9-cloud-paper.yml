@@ -1,0 +1,74 @@
+name: MiND-Shot Round 9 Bitget Cloud Paper
+on:
+  schedule:
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r9-cloud-paper.yml']
+permissions:
+  contents: write
+concurrency:
+  group: r9-bitget-cloud-paper
+  cancel-in-progress: false
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: mind-shot-r9-paper
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-intraday-pro.txt
+      - name: Verify frozen model and live input before initial activation
+        run: |
+          set -e
+          python -m py_compile mind_shot_r9_bitget_paper.py
+          if [ ! -f state/r9_frozen.json ]; then
+            python -u mind_shot_r9_bitget_paper.py --check
+          fi
+      - name: Poll experimental paper bot
+        run: python -u mind_shot_r9_bitget_paper.py
+      - name: Persist isolated model and paper state before delivery
+        id: persist
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in state/r9_frozen.json state/r9_bitget_paper.json; do
+            if [ -f "$f" ]; then git add -f "$f"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "state: Round 9 paper poll"
+            git push origin HEAD:mind-shot-r9-paper
+          fi
+      - name: Deliver paper notifications through existing Telegram setup
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          set -e
+          if [ -z "$WEBHOOK_URL" ] && { [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; }; then
+            echo "Missing Telegram delivery configuration"
+            exit 1
+          fi
+          python -u mind_shot_r9_bitget_paper.py --deliver
+      - name: Persist acknowledged notifications
+        if: always() && steps.persist.outcome == 'success'
+        run: |
+          set -e
+          if [ -f state/r9_bitget_paper.json ]; then
+            git add -f state/r9_bitget_paper.json
+            if ! git diff --cached --quiet; then
+              git commit -m "state: Round 9 delivery acknowledgements"
+              git push origin HEAD:mind-shot-r9-paper
+            fi
+          fi
