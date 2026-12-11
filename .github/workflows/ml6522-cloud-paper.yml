@@ -27,7 +27,7 @@ jobs:
       - name: Initialize and verify model and market features
         run: |
           set -e
-          python -m py_compile mind_shot_ml6522_bitget_cloud.py
+          python -m py_compile mind_shot_ml6522_bitget_cloud.py paper_telegram.py
           if [ ! -f state/ml6522_frozen.json ]; then
             python -u mind_shot_ml6522_bitget_cloud.py --check
             python - <<'PY'
@@ -64,8 +64,8 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           set -e
-          if [ -z "$WEBHOOK_URL" ] && { [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; }; then
-            echo "Missing Telegram delivery configuration"
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; then
+            echo "Missing direct Telegram delivery configuration"
             exit 1
           fi
           python -u mind_shot_ml6522_bitget_cloud.py --deliver
