@@ -1,0 +1,60 @@
+name: Intraday PRO CVD and minute execution research (paper only)
+on:
+  push:
+    branches: [intraday-pro-lgbm-optuna]
+    paths: ['intraday_flow_research.py','.github/workflows/intraday-flow-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: intraday-flow-research
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-intraday-pro.txt
+      - name: Syntax and existing engine tests
+        run: |
+          python -m py_compile intraday_flow_research.py
+          python -m unittest discover -s tests -p test_15m.py
+      - name: Verify minute bracket and flow setup logic
+        run: |
+          python - <<'PY'
+          import numpy as np
+          from intraday_flow_research import bracket
+          a=np.tile([100.,100.,100.,100.,1.,.5],(180,1))
+          a[1,2]=99.6
+          ret,risk,last,reason=bracket(a,0,1,.4,(50,3,8,.75),.0017)
+          assert reason=="SL" and last==1 and abs(ret+risk)<1e-10
+          a=np.tile([100.,100.,100.,100.,1.,.5],(180,1))
+          a[2,1]=102.
+          ret,risk,last,reason=bracket(a,0,1,.4,(50,3,8,.75),.0017)
+          assert reason=="TP" and last==2 and abs(ret-3*risk)<1e-10
+          a[0,2]=98.
+          assert bracket(a,0,1,.4,(50,3,8,.75),.0017)[3]=="LIQ_PROXY"
+          print("BRACKET_TESTS_OK")
+          PY
+      - name: Historical flow and minute execution
+        run: |
+          set -o pipefail
+          python -u intraday_flow_research.py | tee intraday-flow-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intraday-flow-report
+          path: |
+            intraday_flow_report.json
+            intraday-flow-log.txt
+          retention-days: 30
