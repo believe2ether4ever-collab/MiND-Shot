@@ -1,0 +1,39 @@
+name: Intraday PRO rule first and ML research (paper only)
+on:
+  push:
+    branches: [intraday-pro-lgbm-optuna]
+    paths: ['intraday_rule_research.py','.github/workflows/intraday-rule-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: intraday-rule-research
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-intraday-pro.txt
+      - run: python -m py_compile intraday_rule_research.py
+      - name: Evaluate rule-first setups and ML ranking
+        run: |
+          set -o pipefail
+          python -u intraday_rule_research.py | tee intraday-rule-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intraday-rule-report
+          path: |
+            intraday_rule_report.json
+            intraday-rule-log.txt
+          retention-days: 30
