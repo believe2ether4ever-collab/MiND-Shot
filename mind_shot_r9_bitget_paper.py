@@ -5,7 +5,8 @@ import argparse,json,math,time
 from pathlib import Path
 import numpy as np
 import lightgbm as lgb
-from mind_shot_15m import api,ASSETS,CAPITAL,STEP,contiguous,notify
+from mind_shot_15m import api,ASSETS,CAPITAL,STEP,contiguous
+from paper_telegram import notify
 from optimize_15m import features
 from optimize_mtf_15m import higher
 from optimize_ml_15m import vector
