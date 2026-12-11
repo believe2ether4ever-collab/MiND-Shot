@@ -1,0 +1,37 @@
+name: Intraday PRO frozen ML6522 one-time audit
+on:
+  push:
+    branches: [intraday-pro-lgbm-optuna]
+    paths: ['.github/workflows/intraday-frozen-audit.yml']
+permissions:
+  contents: read
+concurrency:
+  group: intraday-frozen-audit-once
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Syntax and existing engine tests
+        run: |
+          python -m py_compile intraday_frozen_audit.py
+          python -m unittest discover -s tests -p test_15m.py
+      - name: Reproduce original model and evaluate reserved test once
+        run: |
+          set -o pipefail
+          python -u intraday_frozen_audit.py | tee intraday-frozen-audit-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intraday-frozen-audit-report
+          path: |
+            intraday_frozen_audit.json
+            intraday-frozen-audit-log.txt
+          retention-days: 90
