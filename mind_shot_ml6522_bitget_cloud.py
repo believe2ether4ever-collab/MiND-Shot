@@ -47,7 +47,7 @@ def live_context(s,t):
     return vals[0]/vals[1]-1,vals[0]/vals[2]-1,vals[3],vals[4],rates[-1][1]
 
 def emit(msg):
-    msg="MiND-Shot | BITGET CLOUD PAPER (experimentell)\n"+msg.replace("Historical selection 65.22%, 30/46; NOT independently validated.","Binance historical selection 65.22%; Bitget performance NOT validated.")
+    msg="MiND-Shot | RUNDE 4 | BITGET PAPER (experimentell)\n"+msg.replace("Historical selection 65.22%, 30/46; NOT independently validated.","Binance-Auswahl 65,22%; unabhängiger Test 47,46%, -150,43 EUR. Bitget nicht validiert.")
     queue=json.loads(OUTBOX.read_text()) if OUTBOX.exists() else []
     queue.append(msg)
     put(OUTBOX,queue)
