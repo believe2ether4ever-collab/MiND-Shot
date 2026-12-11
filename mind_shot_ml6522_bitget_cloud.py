@@ -7,7 +7,8 @@ import math
 import time
 from pathlib import Path
 import mind_shot_ml6522_paper as bot
-from mind_shot_15m import api,ASSETS,STEP,CAPITAL,contiguous,notify
+from mind_shot_15m import api,ASSETS,STEP,CAPITAL,contiguous
+from paper_telegram import notify
 from optimize_15m import features
 from optimize_mtf_15m import higher
 from optimize_ml_15m import vector,logistic
