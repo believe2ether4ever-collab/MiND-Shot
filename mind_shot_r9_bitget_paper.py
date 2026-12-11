@@ -18,14 +18,20 @@ STATE=Path("state/r9_bitget_paper.json")
 CFG=(50,3,8,1.25)
 LEV,RR,HOLD,SL=CFG
 RISK=.01
-EXPECTED={"n":10,"wins":6,"win":60.,"net":45.01,"pf":2.088,"dd":2.97}
-VERSION="r9-last-fold-v1"
+ORIGINAL_REFERENCE={"n":10,"wins":6,"win":60.,"net":45.01,"pf":2.088,"dd":2.97}
+VERSION="r9-last-fold-reproducible-v2"
+# Fixed configuration; no parameter selection on replay results.
+# This is a new frozen reconstruction, not recovered original model weights.
+import hashlib
 
 def put(path,obj):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix(".tmp")
     tmp.write_text(json.dumps(obj,allow_nan=False),encoding="utf-8")
     tmp.replace(path)
+
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 def train():
     data,cs=load()
@@ -41,32 +47,62 @@ def train():
                 xx.append(v);yy.append(ret/risk)
         return np.asarray(xx,dtype=np.float32),np.asarray(yy,dtype=np.float32)
     x,y=labeled(fit);xc,yc=labeled(cal)
-    if len(y)<300 or len(yc)<100:raise RuntimeError("Insufficient frozen training data")
-    model=lgb.LGBMRegressor(n_estimators=100,learning_rate=.03,num_leaves=7,max_depth=3,
-         min_child_samples=150,reg_lambda=5.,verbosity=-1,n_jobs=2,deterministic=True,force_col_wise=True,random_state=27)
-    model.fit(x,y)
-    bias=float(np.mean(yc-model.predict(xc)))
-    a,b=val;ev={}
-    for s,items in cs.items():
-        seq=[it for it in items if a<=it[0] and it[0]+HOLD<=b]
-        scores=model.predict(np.asarray([it[3] for it in seq],dtype=np.float32))+bias
-        best={}
-        for (i,d,atr,*_),p in zip(seq,scores):
-            if p>=0 and (i not in best or p>best[i][0]):best[i]=(float(p),d,atr)
-        ev[s]=[(i,d,atr) for i,(_,d,atr) in sorted(best.items())]
-    metrics=portfolio(data,ev,val,CFG,COST,RISK)
-    print("R9_REPRODUCTION",json.dumps(metrics),flush=True)
-    if any(metrics[k]!=v for k,v in EXPECTED.items()):
-        raise RuntimeError("Frozen reference mismatch; no alerts")
-    put(MODEL,dict(version=VERSION,bias=bias,booster=model.booster_.model_to_string(),reference=metrics))
-    return model.booster_,bias
+    if len(y)<300 or len(yc)<100 or x.shape[1]!=36 or xc.shape[1]!=36:
+        raise RuntimeError("Insufficient frozen training data")
+    if not all(np.isfinite(v).all() for v in (x,y,xc,yc)):
+        raise RuntimeError("Nonfinite training inputs")
+    fingerprint=hashlib.sha256()
+    for arr in (x,y,xc,yc):fingerprint.update(arr.tobytes())
+    print("R9_TRAINING",len(y),len(yc),fingerprint.hexdigest(),flush=True)
+    def fit_once():
+        model=lgb.LGBMRegressor(n_estimators=100,learning_rate=.03,num_leaves=7,max_depth=3,
+             min_child_samples=150,reg_lambda=5.,verbosity=-1,n_jobs=1,deterministic=True,force_col_wise=True,random_state=27)
+        model.fit(x,y)
+        bias=float(np.mean(yc-model.predict(xc,num_threads=1)))
+        return model.booster_,bias
+    def replay(model,bias):
+        a,b=val;ev={};prediction_hash=hashlib.sha256()
+        for s,items in cs.items():
+            seq=[it for it in items if a<=it[0] and it[0]+HOLD<=b]
+            if not seq:ev[s]=[];continue
+            scores=model.predict(np.asarray([it[3] for it in seq],dtype=np.float32),num_threads=1)+bias
+            if not np.isfinite(scores).all():raise RuntimeError("Nonfinite predictions")
+            prediction_hash.update(np.asarray(scores,dtype=np.float64).tobytes())
+            best={}
+            for (i,d,atr,*_),p in zip(seq,scores):
+                if p>=0 and (i not in best or p>best[i][0]):best[i]=(float(p),d,atr)
+            ev[s]=[(i,d,atr) for i,(_,d,atr) in sorted(best.items())]
+        return portfolio(data,ev,val,CFG,COST,RISK),prediction_hash.hexdigest()
+    model,bias=fit_once();second,b2=fit_once()
+    metrics,pred_hash=replay(model,bias)
+    second_metrics,second_hash=replay(second,b2)
+    if metrics!=second_metrics or pred_hash!=second_hash or bias!=b2:
+        raise RuntimeError("Independent deterministic fits disagree; no alerts")
+    serialized=model.model_to_string()
+    restored=lgb.Booster(model_str=serialized)
+    if restored.num_feature()!=36 or replay(restored,bias)!=(metrics,pred_hash):
+        raise RuntimeError("Serialized model replay mismatch; no alerts")
+    print("R9_REPEATABILITY_OK",pred_hash,flush=True)
+    print("R9_REBUILT_REFERENCE",json.dumps(metrics),flush=True)
+    print("R9_ORIGINAL_MATCH",all(metrics[k]==v for k,v in ORIGINAL_REFERENCE.items()),flush=True)
+    # A pass verifies reproducibility and serialization, NOT trading performance.
+    # No holdout was evaluated, no performance claim or real-trade authorization.
+    put(MODEL,dict(version=VERSION,bias=bias,booster=serialized,sha256=digest(serialized),
+                   reference=metrics,original_reference=ORIGINAL_REFERENCE,
+                   training_sha256=fingerprint.hexdigest(),prediction_sha256=pred_hash,
+                   verification="two deterministic fits and serialized replay identical"))
+    return restored,bias
 
 def load_model():
     if not MODEL.exists():return train()
     x=json.loads(MODEL.read_text())
-    if x["version"]!=VERSION or any(x["reference"].get(k)!=v for k,v in EXPECTED.items()):
+    if x["version"]!=VERSION or x.get("sha256")!=digest(x["booster"]) or x.get("verification")!="two deterministic fits and serialized replay identical":
         raise RuntimeError("Unexpected frozen model")
-    return lgb.Booster(model_str=x["booster"]),float(x["bias"])
+    model=lgb.Booster(model_str=x["booster"])
+    if model.num_feature()!=36 or not math.isfinite(float(x["bias"])):
+        raise RuntimeError("Invalid frozen model schema")
+    return model,float(x["bias"])
+
 
 def candles(s,tf,now):
     step={"1m":60,"5m":300,"15m":900}[tf]
@@ -158,20 +194,22 @@ def poll(model,bias):
     if st["balance"]<=0 or sum(t["net"] for t in st["trades"] if t["closed"]//86400==now//86400)<=-CAPITAL*.03:return
     if not st["started"]:
         st["started"]=True
-        emit(st,"Runde 9 bereit: BTC/ETH 15m, 50x simuliert, Netto-CRV 1:3, max. 2h, 1% Risiko. Binance-Auswahl 6/10 Gewinne, +45,01 EUR; keine unabhängige Bestätigung. Bitget-Transfer ungetestet. Keine echten Trades.")
+        ref=json.loads(MODEL.read_text())["reference"]
+        emit(st,f"Verifizierter Modell-Replay: {ref['wins']}/{ref['n']} Gewinne, {ref['win']:.2f}%, Netto {ref['net']:+.2f} EUR-equivalent. Historische Auswahl, kein unabhängiger Test.")
+        emit(st,"Runde 9 bereit: BTC/ETH 15m, 50x simuliert, Netto-CRV 1:3, max. 2h, 1% Risiko. Neues reproduzierbares Modell, gleiche Strategieparameter. Keine unabhängige Bestätigung. Bitget-Transfer ungetestet. Keine echten Trades.")
     for s in ASSETS:
         if any(t["symbol"]==s and t["reason"] in ("SL","LIQ_PROXY") and now-t["closed"]<4500 for t in st["trades"]):continue
         try:
             t,ref,atr,xx=market_features(s,now)
             if st["seen"].get(s)==t:continue
-            pp=model.predict(np.asarray([x for d,x in xx],dtype=np.float32),num_threads=2)+bias
+            pp=model.predict(np.asarray([x for d,x in xx],dtype=np.float32),num_threads=1)+bias
             score,d=max((float(p),d) for (d,x),p in zip(xx,pp))
             st["seen"][s]=t;put(STATE,st)
             print("R9_SCORE",s,d,round(score,4),flush=True)
             lv=levels(ref,atr,d,st["balance"])
             if score<0 or lv is None:continue
             st["position"]=dict(symbol=s,side=d,atr=atr,score=score,entry=None,next=(int(time.time())//60+1)*60)
-            emit(st,f"PAPER IDEA | {s} {'LONG' if d==1 else 'SHORT'}\nReferenz {ref:.2f} | TP ca. {lv['tp']:.2f} | SL ca. {lv['sl']:.2f}\n50x simuliert | Netto-CRV 1:3 | Modellscore {score:+.3f} R (keine Trefferwahrscheinlichkeit)\nAusführung nächste volle Minute; keine echten Orders. 6/10 historische Auswahlgewinne, nicht validiert.")
+            emit(st,f"PAPER IDEA | {s} {'LONG' if d==1 else 'SHORT'}\nReferenz {ref:.2f} | TP ca. {lv['tp']:.2f} | SL ca. {lv['sl']:.2f}\n50x simuliert | Netto-CRV 1:3 | Modellscore {score:+.3f} R (keine Trefferwahrscheinlichkeit)\nAusführung nächste volle Minute; keine echten Orders. Rekonstruiertes Modell, nicht unabhängig validiert.")
             return
         except Exception as e:print("R9_NO_SIGNAL",s,type(e).__name__,str(e),flush=True)
 
