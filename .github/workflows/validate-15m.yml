@@ -1,0 +1,66 @@
+name: Validate 15M strategy (no alerts)
+on:
+  push:
+    branches: [mind-shot-15m-pro]
+    paths:
+      - 'validate_15m.py'
+      - 'optimize_15m.py'
+      - 'optimize_futures_15m.py'
+      - 'optimize_mtf_15m.py'
+      - 'optimize_ml_15m.py'
+      - 'optimize_nonlinear_15m.py'
+      - 'optimize_zones_15m.py'
+      - 'optimize_regime_15m.py'
+      - 'mind_shot_15m.py'
+      - 'tests/test_15m.py'
+      - '.github/workflows/validate-15m.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'validate_15m.py'
+      - 'optimize_15m.py'
+      - 'optimize_futures_15m.py'
+      - 'optimize_mtf_15m.py'
+      - 'optimize_ml_15m.py'
+      - 'optimize_nonlinear_15m.py'
+      - 'optimize_zones_15m.py'
+      - 'optimize_regime_15m.py'
+      - 'mind_shot_15m.py'
+      - 'tests/test_15m.py'
+      - '.github/workflows/validate-15m.yml'
+  workflow_dispatch:
+concurrency:
+  group: validate-15m-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research dependencies
+        run: python -m pip install 'numpy==2.2.6' 'scikit-learn==1.6.1'
+      - name: Unit tests
+        run: |
+          python -m py_compile mind_shot_15m.py validate_15m.py optimize_15m.py optimize_futures_15m.py optimize_mtf_15m.py optimize_ml_15m.py optimize_nonlinear_15m.py optimize_zones_15m.py optimize_regime_15m.py
+          python -m unittest discover -s tests -p test_15m.py
+      - name: Direction-specific ML and extended history research
+        run: |
+          set -o pipefail
+          OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python -u optimize_regime_15m.py | tee validation-15m.txt
+      - name: Publish report
+        if: always()
+        run: |
+          if [ -f validation-15m.txt ]; then
+            echo '### 15m extended history and regime results' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+            cat validation-15m.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          fi
