@@ -1,16 +1,26 @@
 {
-  "balance": 1000.0,
-  "position": {
-    "symbol": "BTCUSDT",
-    "side": 1,
-    "atr": 179.09254380500516,
-    "score": 0.5554324837276382,
-    "entry": null,
-    "next": 1797047760
-  },
+  "balance": 999.3615422280113,
+  "position": null,
   "seen": {
     "BTCUSDT": 1797046200,
     "ETHUSDT": 1796985000
   },
-  "trades": []
+  "trades": [
+    {
+      "symbol": "BTCUSDT",
+      "side": 1,
+      "atr": 179.09254380500516,
+      "score": 0.5554324837276382,
+      "entry": 47431.7,
+      "next": 1797062160,
+      "sl": 46983.96864048748,
+      "tp": 47879.43135951251,
+      "notional": 897.7066535651624,
+      "started": 1797047760,
+      "closed": 1797062160,
+      "exit": 47478.6,
+      "reason": "TIME",
+      "net": -0.6384577719886485
+    }
+  ]
 }
