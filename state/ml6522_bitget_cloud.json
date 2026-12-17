@@ -1,8 +1,15 @@
 {
   "balance": 999.3615422280113,
-  "position": null,
+  "position": {
+    "symbol": "BTCUSDT",
+    "side": 1,
+    "atr": 287.6414223714993,
+    "score": 0.5664382577810435,
+    "entry": null,
+    "next": 1797475140
+  },
   "seen": {
-    "BTCUSDT": 1797458400,
+    "BTCUSDT": 1797473700,
     "ETHUSDT": 1797458400
   },
   "trades": [
