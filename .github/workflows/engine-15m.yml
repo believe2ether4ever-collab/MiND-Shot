@@ -1,0 +1,56 @@
+name: MiND-Shot 15M Paper
+on:
+  schedule:
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [backtest, test-alert, paper]
+        default: backtest
+permissions:
+  contents: write
+concurrency:
+  group: mind-shot-15m-paper
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Syntax check and unit tests
+        run: |
+          python -m py_compile mind_shot_15m.py
+          python -m unittest discover -s tests -p test_15m.py
+      - name: Run selected mode
+        env:
+          MODE: ${{ inputs.mode || 'paper' }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          case "$MODE" in
+            backtest) python mind_shot_15m.py --backtest ;;
+            test-alert) python mind_shot_15m.py --test-alert ;;
+            paper) python mind_shot_15m.py ;;
+          esac
+      - name: Persist isolated paper state
+        if: always() && (github.event_name == 'schedule' || inputs.mode == 'paper')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f state/paper_15m.json ]; then
+            git add state/paper_15m.json
+            if ! git diff --cached --quiet; then
+              git commit -m "state: 15m paper update"
+              for attempt in 1 2 3; do
+                git push origin HEAD:"$GITHUB_REF_NAME" && exit 0
+                git pull --rebase origin "$GITHUB_REF_NAME" || exit 1
+              done
+              exit 1
+            fi
+          fi

@@ -1,0 +1,32 @@
+name: Cross-asset 15m research (no alerts)
+on:
+  push:
+    branches: [mind-shot-15m-pro]
+    paths: ['research_cross_asset_15m.py','.github/workflows/research-cross-asset.yml']
+permissions:
+  contents: read
+concurrency:
+  group: research-cross-asset-15m
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile research_cross_asset_15m.py
+      - run: python -m unittest discover -s tests -p test_15m.py
+      - run: |
+          set -o pipefail
+          python -u research_cross_asset_15m.py | tee cross-asset.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-asset-report
+          path: cross-asset.txt
+          retention-days: 30
